@@ -1,5 +1,3 @@
-<!-- DRAFT: agent edit for Ron's approval. Red-pen, plainlanguage.gov and AP style pass, 2026-12-08. -->
-
 # VarsityApex SDK
 
 VarsityApex turns published sports results into structured data you can check before you publish it. Give it a meet results PDF, a swim results file, a scorebook CSV or a dual match card. You get back JSON records, a pass or fail report for each check and a list of the school names it matched.
@@ -99,7 +97,6 @@ Treat every import as a draft for a person to review.
 - The source hash identifies the file you imported. Confirm the results against the source itself.
 - The built-in placing tables cover simple scoring. Federation rules, cross-country team scoring, ties and relay rules need your own scoring.
 - Box score total checks cover single-section box scores.
-- The JSON record format is provisional and may change before version 1.0.
 
 ## Lower-level tools
 
