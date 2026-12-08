@@ -16,9 +16,9 @@ class UnsupportedFormat(ValueError):
 
 def supported_formats():
     return {
-        "hytek_pdf": "Hy-Tek track & field text-layer PDF",
-        "hytek_swim": "Hy-Tek swimming text results",
-        "scorebook_csv": "Tagged GAME/TEAM/PLAYER scorebook CSV",
+        "hytek_pdf": "Hy-Tek track and field results PDF with a text layer",
+        "hytek_swim": "Hy-Tek swimming results as text",
+        "scorebook_csv": "Scorebook CSV with GAME, TEAM and PLAYER rows",
         "dual_card": "Fixed-width dual match card",
     }
 
@@ -55,39 +55,39 @@ def _check(code, value, detail):
 
 def validate(contest, *, placing_table=None):
     """Report only checks implemented by the inherited model."""
-    out = [_check("name", bool(contest.name.strip()), "Contest name present"),
+    out = [_check("name", bool(contest.name.strip()), "Contest has a name"),
            _check("source", bool(contest.provenance and contest.provenance.source_sha256),
-                  "Source hash present; not an attestation of accuracy")]
+                  "Source file hash recorded. Confirm results against the source.")]
     p = contest.provenance
     if p and p.notes and ("disagree" in p.notes.lower() or p.confidence < 0.9):
         out.append(_check("adapter_warning", False, p.notes))
     if isinstance(contest, Game):
-        out.append(_check("teams", bool(contest.home and contest.away and contest.home != contest.away), "Distinct teams"))
+        out.append(_check("teams", bool(contest.home and contest.away and contest.home != contest.away), "Two different teams listed"))
         if contest.status == "final":
-            out.append(_check("final_score", contest.home_score is not None and contest.away_score is not None, "Final scores present"))
-        out.append(_check("period_totals", contest.periods_agree() if contest.periods else None, "Supported period aggregation"))
+            out.append(_check("final_score", contest.home_score is not None and contest.away_score is not None, "Both final scores listed"))
+        out.append(_check("period_totals", contest.periods_agree() if contest.periods else None, "Period scores agree with the final score"))
         if contest.box and not contest.box.sections:
             for col in contest.box.columns:
-                out.append(_check("box_total:" + col, contest.box.totals_agree(col), "Printed total versus player rows; not all columns are additive"))
+                out.append(_check("box_total:" + col, contest.box.totals_agree(col), "Printed total matches the sum of player rows. Averages and percentages report not_checked."))
         else:
-            out.append(_check("box_totals", None, "No single-section box score to check"))
+            out.append(_check("box_totals", None, "Needs a single-section box score"))
     elif isinstance(contest, Dual):
-        out.append(_check("teams", bool(contest.home and contest.away and contest.home != contest.away), "Distinct teams"))
-        out.append(_check("lines", bool(contest.lines), "Match lines present"))
+        out.append(_check("teams", bool(contest.home and contest.away and contest.home != contest.away), "Two different teams listed"))
+        out.append(_check("lines", bool(contest.lines), "Match lines listed"))
         actual = contest.compute_points()
         printed = (contest.home_points, contest.away_points)
-        out.append(_check("dual_totals", None if None in printed else actual == printed, f"Computed {actual} versus printed {printed}"))
+        out.append(_check("dual_totals", None if None in printed else actual == printed, f"Computed score {actual}; printed score {printed}"))
     elif isinstance(contest, Meet):
-        out.append(_check("entries", bool(contest.events and any(e.entries for e in contest.events)), "Results present"))
+        out.append(_check("entries", bool(contest.events and any(e.entries for e in contest.events)), "Meet has results"))
         if placing_table is None or not contest.team_scores:
-            out.append(_check("meet_totals", None, "Requires printed totals and explicit placing table"))
+            out.append(_check("meet_totals", None, "Needs printed team totals and a placing table"))
         else:
             if placing_table not in ("track_16", "track_dual", "swim_16"):
-                raise ValueError("Unsupported simple placing table")
+                raise ValueError("Unknown placing table. Use track_16, track_dual or swim_16.")
             def totals(rows):
                 return {(r.school,r.gender,r.division):r.points for r in rows}
             out.append(_check("meet_totals", totals(score_meet(contest, placing_table)) == totals(contest.team_scores),
-                              "Simple placing-table comparison; specialized rules require review"))
+                              "Placing-table totals match printed team totals. Check federation rules by hand."))
     else:
         raise TypeError("Expected Meet, Dual, or Game")
     return out
@@ -102,26 +102,26 @@ def _detect(raw):
         return "scorebook_csv"
     if "DUAL MATCH CARD" in head.upper() or re.search(r"^S1\s", head, re.M):
         return "dual_card"
-    raise UnsupportedFormat("Unrecognized source format; specify an adapter")
+    raise UnsupportedFormat("Unknown format. Name an adapter: hytek_pdf, hytek_swim, scorebook_csv or dual_card.")
 
 def ingest(path, *, adapter=None, source_uri=None, sport=None, season=None,
            schools=None, aliases=None, placing_table=None):
     path = Path(path)
     raw = path.read_bytes()
     if not raw:
-        raise UnsupportedFormat("Empty input")
+        raise UnsupportedFormat("The file is empty")
     chosen = adapter or _detect(raw)
     if chosen not in supported_formats():
-        raise UnsupportedFormat("Unsupported adapter: " + chosen)
+        raise UnsupportedFormat("Unknown adapter: " + chosen)
     uri = str(path) if source_uri is None else source_uri
     digest = hashlib.sha256(raw).hexdigest()
     if chosen == "hytek_pdf":
         if not raw.startswith(b"%PDF-"):
-            raise UnsupportedFormat("PDF required")
+            raise UnsupportedFormat("The hytek_pdf adapter reads PDF files")
         contests = hytek_pdf.parse_pages(pdftext.pages(raw), source_uri=uri)
     else:
         if raw.startswith(b"%PDF-"):
-            raise UnsupportedFormat("Text adapter cannot read a PDF")
+            raise UnsupportedFormat("This adapter reads text files. Use hytek_pdf for PDFs.")
         text = raw.decode("utf-8-sig", errors="strict")
         if chosen == "hytek_swim":
             contests = hytek_swim.parse_text(text, source_uri=uri)
@@ -133,13 +133,13 @@ def ingest(path, *, adapter=None, source_uri=None, sport=None, season=None,
         (isinstance(c, Meet) and c.events and any(e.entries for e in c.events))
         or (isinstance(c, Dual) and c.lines)
         or (isinstance(c, Game) and c.home and c.away) for c in contests):
-        raise UnsupportedFormat("No supported results found")
+        raise UnsupportedFormat("No results found in a layout this adapter reads")
     if aliases is not None and schools is None:
-        raise ValueError("Aliases require a school directory")
+        raise ValueError("Aliases need a school list")
     if schools is not None and any(not isinstance(s, dict) or not isinstance(s.get("name"), str) or not s["name"].strip() for s in schools):
-        raise ValueError("School directory must contain nonempty name objects")
+        raise ValueError("Each school in the list needs a name")
     if aliases and any(v not in {s["name"] for s in schools} for v in aliases.values()):
-        raise ValueError("Alias targets must exist in the school directory")
+        raise ValueError("Each alias must point to a school in the list")
     checks, resolutions = [], []
     for c in contests:
         p = c.provenance
@@ -158,10 +158,10 @@ def ingest(path, *, adapter=None, source_uri=None, sport=None, season=None,
             unresolved = [r for r in report if not r.ok]
             fuzzy = [r for r in report if r.method == "fuzzy"]
             identity = _check("school_resolution", not unresolved and not fuzzy,
-                              f"{len(unresolved)} unresolved, {len(fuzzy)} fuzzy; inspect resolutions")
+                              f"{len(unresolved)} unmatched, {len(fuzzy)} fuzzy. Review the resolutions.")
         else:
             report = []
-            identity = _check("school_resolution", None, "No school directory supplied; original names retained")
+            identity = _check("school_resolution", None, "Names kept as printed. Pass a school list to match them.")
         resolutions.append(report)
         checks.append(validate(c, placing_table=placing_table) + [identity])
     return ImportResult(chosen, digest, list(contests), checks, resolutions)
