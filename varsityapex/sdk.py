@@ -18,7 +18,7 @@ def supported_formats():
     return {
         "hytek_pdf": "Hy-Tek track and field results PDF with a text layer",
         "hytek_swim": "Hy-Tek swimming results as text",
-        "scorebook_csv": "Scorebook CSV with GAME, TEAM and PLAYER rows",
+        "scorebook_csv": "Scorebook CSV with GAME, TEAM, and PLAYER rows",
         "dual_card": "Fixed-width dual match card",
     }
 
@@ -83,7 +83,7 @@ def validate(contest, *, placing_table=None):
             out.append(_check("meet_totals", None, "Needs printed team totals and a placing table"))
         else:
             if placing_table not in ("track_16", "track_dual", "swim_16"):
-                raise ValueError("Unknown placing table. Use track_16, track_dual or swim_16.")
+                raise ValueError("Unknown placing table. Use track_16, track_dual, or swim_16.")
             def totals(rows):
                 return {(r.school,r.gender,r.division):r.points for r in rows}
             out.append(_check("meet_totals", totals(score_meet(contest, placing_table)) == totals(contest.team_scores),
@@ -102,7 +102,7 @@ def _detect(raw):
         return "scorebook_csv"
     if "DUAL MATCH CARD" in head.upper() or re.search(r"^S1\s", head, re.M):
         return "dual_card"
-    raise UnsupportedFormat("Unknown format. Name an adapter: hytek_pdf, hytek_swim, scorebook_csv or dual_card.")
+    raise UnsupportedFormat("Unknown format. Name an adapter: hytek_pdf, hytek_swim, scorebook_csv, or dual_card.")
 
 def ingest(path, *, adapter=None, source_uri=None, sport=None, season=None,
            schools=None, aliases=None, placing_table=None):
