@@ -1,6 +1,10 @@
 # VarsityApex SDK
 
-VarsityApex is a Python software development kit (SDK) that imports published high school sports results and checks them. It reads meet results PDFs, swim results files, scorebook CSVs, and dual match cards. You get back structured records, a pass or fail result for each check, and the school names it matched.
+**VarsityApex helps people who publish high school sports results check scores and match teams to the right schools.**
+
+Suppose a meet report lists “Central” and two schools on your list use that name. If both match, VarsityApex keeps “Central” as printed and lists both schools for you to review.
+
+The Python library reads supported track and field PDFs, swimming reports, scorebook CSVs and dual match cards. It converts the results to JSON and reports which checks passed or failed.
 
 You need Python 3.10 or later. The SDK uses only Python's standard library and runs on your computer.
 
